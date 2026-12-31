@@ -1,0 +1,44 @@
+#include <windows.h>
+#include "resource.h"
+
+MAIN_WINDOW DIALOGEX 0, 0, 322, 235
+STYLE DS_SETFONT | DS_CENTER | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX
+CAPTION "RemoteFileShare"
+FONT 10, "Segoe UI"
+BEGIN
+    LTEXT "On the Mac, open Pair Windows and enter the six digits here.", INSTRUCTION, 12, 10, 298, 22
+    LTEXT "&Pairing code", -1, 12, 35, 100, 12
+    EDITTEXT PIN_FIELD, 12, 48, 97, 18, ES_NUMBER | ES_CENTER | ES_PASSWORD | WS_TABSTOP
+    LTEXT "Mac &IPv4 address (optional)", -1, 125, 35, 184, 12
+    EDITTEXT HOST_FIELD, 125, 48, 185, 18, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT "Back up to", -1, 12, 78, 298, 12
+    EDITTEXT DEST_FIELD, 12, 91, 232, 18, ES_READONLY | ES_AUTOHSCROLL
+    PUSHBUTTON "&Choose...", BROWSE_DEST, 249, 90, 61, 20
+    CONTROL "Back up every &hour while this window is open", HOURLY, "Button", BS_AUTOCHECKBOX | WS_TABSTOP, 12, 119, 298, 14
+    CONTROL "", -1, "Static", SS_ETCHEDHORZ, 12, 143, 298, 1
+    LTEXT "Leave the address blank to find the Mac on this Wi-Fi network.", STATUS_TEXT, 12, 154, 298, 38, SS_NOPREFIX
+    PUSHBUTTON "Open &Backup Folder", SHOW_FOLDER, 12, 201, 124, 22
+    DEFPUSHBUTTON "Pair and Back Up", IDOK, 180, 201, 130, 22
+END
+
+1 VERSIONINFO
+ FILEVERSION 0,2,0,0
+ PRODUCTVERSION 0,2,0,0
+ FILEOS 0x40004
+ FILETYPE 1
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "FileDescription", "RemoteFileShare"
+            VALUE "ProductName", "RemoteFileShare"
+            VALUE "FileVersion", "0.2.0"
+            VALUE "ProductVersion", "0.2.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END

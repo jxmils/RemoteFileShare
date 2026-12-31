@@ -1,0 +1,16 @@
+/build*/
+/out/
+/pair/
+/backup/
+*.pem
+*.key
+*.p12
+*.zip
+.DS_Store
+/keys/
+/RemoteFileShare-Windows/
+*.exe
+*.pfx
+*.log
+Mac-IP.txt
+*.part

@@ -1,0 +1,28 @@
+name: Publish tested Windows app
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish only the executable from a successful main build of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -eu
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          run=$(gh run list --workflow build.yml --branch main --event push --commit "$GITHUB_SHA" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          test -n "$run"
+          gh run download "$run" -n rfs-Windows-X64 -D app
+          cd app
+          mv package/RemoteFileShare.exe .
+          sha256sum RemoteFileShare.exe > SHA256SUMS.txt
+          gh api "repos/$GH_REPO/contents/THIRD-PARTY.txt?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw+json" > THIRD-PARTY.txt
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "RemoteFileShare $GITHUB_REF_NAME" \
+            --notes "Windows x64. Download RemoteFileShare.exe, open Pair Windows on the Mac and enter the six digits. Keep the window open for hourly backups. This build is unsigned." \
+            RemoteFileShare.exe SHA256SUMS.txt THIRD-PARTY.txt

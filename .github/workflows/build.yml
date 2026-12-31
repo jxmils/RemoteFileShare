@@ -1,0 +1,58 @@
+name: Build and test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - if: runner.os == 'Windows'
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: openssl-msvc-static-v1-${{ runner.arch }}
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "RFS_BASH=C:/Program Files/Git/bin/bash.exe" >> $env:GITHUB_ENV
+          vcpkg install openssl:x64-windows-static
+          if ($LASTEXITCODE) { exit 1 }
+          cmake -S . -B build "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+      - if: runner.os != 'Windows'
+        run: |
+          if [ "$(uname)" = Darwin ]; then
+            export OPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+            echo "$OPENSSL_ROOT_DIR/bin" >> "$GITHUB_PATH"
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DOPENSSL_USE_STATIC_LIBS=TRUE
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --no-tests=error --output-on-failure
+      - if: runner.os != 'Windows'
+        run: tar czf rfs.tar.gz THIRD-PARTY.txt -C build rfs
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path package
+          Copy-Item build/Release/RemoteFileShare.exe package/
+          Get-FileHash package/RemoteFileShare.exe | Format-List
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rfs-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            package/RemoteFileShare.exe
+            rfs.tar.gz
+          if-no-files-found: error
