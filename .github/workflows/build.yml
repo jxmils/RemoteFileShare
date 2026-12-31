@@ -21,17 +21,32 @@ jobs:
         with:
           python-version: '3.12'
       - if: runner.os == 'Windows'
-        uses: actions/cache@v4
+        id: packages
+        uses: actions/cache/restore@v4
         with:
           path: ~\AppData\Local\vcpkg\archives
-          key: openssl-msvc-static-v1-${{ runner.arch }}
+          key: openssl-msvc-release-v2-${{ runner.arch }}
       - if: runner.os == 'Windows'
         shell: pwsh
         run: |
           "RFS_BASH=C:/Program Files/Git/bin/bash.exe" >> $env:GITHUB_ENV
-          vcpkg install openssl:x64-windows-static
+          # This job only ships Release. Avoid rebuilding debug OpenSSL.
+          $triplets = Join-Path $env:RUNNER_TEMP 'triplets'
+          New-Item -ItemType Directory -Path $triplets -Force
+          @(
+            'set(VCPKG_TARGET_ARCHITECTURE x64)'
+            'set(VCPKG_CRT_LINKAGE static)'
+            'set(VCPKG_LIBRARY_LINKAGE static)'
+            'set(VCPKG_BUILD_TYPE release)'
+          ) | Set-Content "$triplets/x64-windows-rfs-static.cmake" -Encoding ascii
+          vcpkg install openssl:x64-windows-rfs-static "--overlay-triplets=$triplets"
           if ($LASTEXITCODE) { exit 1 }
-          cmake -S . -B build "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-static
+          cmake -S . -B build "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake" -DVCPKG_TARGET_TRIPLET=x64-windows-rfs-static "-DVCPKG_OVERLAY_TRIPLETS=$triplets"
+      - if: runner.os == 'Windows' && steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: ${{ steps.packages.outputs.cache-primary-key }}
       - if: runner.os != 'Windows'
         run: |
           if [ "$(uname)" = Darwin ]; then

@@ -1,5 +1,6 @@
 #include "backup.hpp"
 #include "resource.h"
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
