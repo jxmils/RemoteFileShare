@@ -20,7 +20,8 @@ jobs:
           test -n "$run"
           gh run download "$run" -n rfs-Windows-X64 -D app
           cd app
-          mv package/RemoteFileShare.exe .
+          if [ -f package/RemoteFileShare.exe ]; then mv package/RemoteFileShare.exe .; fi
+          test -s RemoteFileShare.exe
           sha256sum RemoteFileShare.exe > SHA256SUMS.txt
           gh api "repos/$GH_REPO/contents/THIRD-PARTY.txt?ref=$GITHUB_SHA" -H "Accept: application/vnd.github.raw+json" > THIRD-PARTY.txt
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "RemoteFileShare $GITHUB_REF_NAME" \

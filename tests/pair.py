@@ -45,6 +45,8 @@ with tempfile.TemporaryDirectory() as tmp:
         join(wrong,ok=False)
     assert p.wait(timeout=4)!=0
     assert not (server/'peer.pem').exists() and not (client/'peer.pem').exists()
+    if sys.platform=='win32':
+        addr=[ip,str(port()-1)]  # Use a fresh exclusive listener after the lockout.
     p, secret = offer()
     join(secret)
     assert p.wait(timeout=4)==0

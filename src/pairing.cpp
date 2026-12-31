@@ -5,6 +5,9 @@
 #include <cstdlib>
 #ifndef _WIN32
 #include <ifaddrs.h>
+#include <net/if.h>
+#else
+#include <iphlpapi.h>
 #endif
 
 namespace pairing {
@@ -202,12 +205,58 @@ bool ready(Sock fd, int millis) {
     require(n >= 0, "Network wait failed");
     return n > 0;
 }
+// Limited broadcasts can follow a VPN default route. Send the discovery
+// datagram only to local broadcast addresses on private LAN interfaces.
+std::set<std::uint32_t> broadcasts() {
+    std::set<std::uint32_t> destinations;
+    auto add = [&](in_addr addr, std::uint32_t mask) {
+        if (local(addr) && (ntohl(addr.s_addr) >> 24) != 127 && mask && ntohl(mask) < 0xfffffffeu)
+            destinations.insert(addr.s_addr | ~mask);
+    };
+#ifdef _WIN32
+    ULONG bytes = 0;
+    constexpr ULONG flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    if (GetAdaptersAddresses(AF_INET, flags, nullptr, nullptr, &bytes) == ERROR_BUFFER_OVERFLOW) {
+        std::vector<unsigned char> buf(bytes);
+        auto list = reinterpret_cast<IP_ADAPTER_ADDRESSES *>(buf.data());
+        if (GetAdaptersAddresses(AF_INET, flags, nullptr, list, &bytes) == NO_ERROR) {
+            for (auto p = list; p; p = p->Next) {
+                if (p->OperStatus != IfOperStatusUp ||
+                    (p->IfType != IF_TYPE_IEEE80211 && p->IfType != IF_TYPE_ETHERNET_CSMACD))
+                    continue;
+                for (auto u = p->FirstUnicastAddress; u; u = u->Next) {
+                    auto prefix = u->OnLinkPrefixLength;
+                    if (prefix == 0 || prefix > 30)
+                        continue;
+                    add(reinterpret_cast<sockaddr_in *>(u->Address.lpSockaddr)->sin_addr,
+                        htonl(0xffffffffu << (32 - prefix)));
+                }
+            }
+        }
+    }
+#else
+    ifaddrs *list = nullptr;
+    if (getifaddrs(&list) == 0) {
+        for (auto p = list; p; p = p->ifa_next) {
+            if (!p->ifa_addr || p->ifa_addr->sa_family != AF_INET || !p->ifa_netmask ||
+                !(p->ifa_flags & IFF_UP) || !(p->ifa_flags & IFF_BROADCAST))
+                continue;
+            add(reinterpret_cast<sockaddr_in *>(p->ifa_addr)->sin_addr,
+                reinterpret_cast<sockaddr_in *>(p->ifa_netmask)->sin_addr.s_addr);
+        }
+        freeifaddrs(list);
+    }
+#endif
+    return destinations;
+}
+
 string discover(unsigned port) {
     Socket udp(socket(AF_INET, SOCK_DGRAM, 0));
     int yes = 1;
     require(setsockopt(udp.fd, SOL_SOCKET, SO_BROADCAST, (const char *)&yes, sizeof yes) == 0,
             "Cannot enable discovery");
-    auto dest = address("255.255.255.255", port);
+    auto dest = address("0.0.0.0", port);
+    auto targets = broadcasts();
     Probe msg{};
     std::copy(query.begin(), query.end(), msg.begin());
     require(randomBytes(nullptr, msg.data() + 8, 16) == 0, "Cannot start discovery");
@@ -215,7 +264,14 @@ string discover(unsigned port) {
     expected[3] = '!';
     std::set<string> hosts;
     for (int attempt = 0; attempt < 3 && hosts.empty(); ++attempt) {
-        if (sendto(udp.fd, (const char *)msg.data(), sizeof msg, 0, (sockaddr *)&dest, sizeof dest) < 0)
+        bool sent = false;
+        for (auto target : targets) {
+            dest.sin_addr.s_addr = target;
+            if (sendto(udp.fd, (const char *)msg.data(), sizeof msg, 0, (sockaddr *)&dest,
+                       sizeof dest) == sizeof msg)
+                sent = true;
+        }
+        if (!sent)
             break;
         auto until = Clock::now() + 800ms;
         while (Clock::now() < until && ready(udp.fd, 150)) {
